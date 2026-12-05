@@ -1,0 +1,29 @@
+name: recover-public-log
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Reflect encrypted challenge output as annotation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -u
+          url="https://api.github.com/repos/spipm/Braeker-Workspace/actions/jobs/145804864859/logs"
+          curl -sS -L --retry 2 -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" "$url" -o /tmp/job.log || true
+          echo "log_bytes=$(wc -c < /tmp/job.log 2>/dev/null || echo 0)"
+          blob="$(grep -Eo '[A-Za-z0-9+/]{300,}={0,2}' /tmp/job.log 2>/dev/null | awk '{ print length, $0 }' | sort -nr | head -1 | cut -d' ' -f2-)"
+          echo "blob_length=${#blob}"
+          if [ -n "$blob" ]; then
+            echo "::warning title=recovered-encrypted-blob::${blob}"
+          else
+            echo "::warning title=recovered-log-preview::$(tr '\n' ' ' < /tmp/job.log | head -c 1000)"
+          fi
